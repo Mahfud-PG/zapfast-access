@@ -9095,14 +9095,6 @@ impl App {
         self.toasts.retain(|toast| {
             toast.kind == ToastKind::Error || toast.created.elapsed() < INFO_TOAST_LIFETIME
         });
-        if self.settings.check_for_updates
-            && !self.backend.is_offline()
-            && self
-                .last_update_check
-                .is_none_or(|at| at.elapsed() >= crate::updates::CHECK_INTERVAL)
-        {
-            self.check_for_updates(now);
-        }
         self.maybe_download_update();
         if self.settings_dirty && self.last_settings_save.elapsed() > SETTINGS_SAVE_DELAY {
             self.save_settings();
@@ -25262,6 +25254,7 @@ mod tests {
             published_at: None,
         });
         app.update_support = Some(Err("Use your package manager".into()));
+        app.settings.check_for_updates = true;
         app.settings.download_updates_automatically = true;
         app.maybe_download_update();
         assert!(matches!(app.update_download, DownloadState::Idle));

@@ -196,7 +196,7 @@ imports = [ inputs.zapfast.homeManagerModules.default ];
 programs.zapfast = {
   enable = true;
   settings = {
-    check_for_updates = false;
+    enter_sends = false;
     message_sound = "none";
   };
 };

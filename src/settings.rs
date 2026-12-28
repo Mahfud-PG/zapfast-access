@@ -538,7 +538,8 @@ pub struct Settings {
     /// The current proxy endpoint the reader agreed calls may bypass.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub remembered_call_proxy: Option<crate::proxy::CallProxyKey>,
-    /// Ask GitHub once a day whether a newer release exists.
+    /// Ask GitHub once a day whether a newer release exists (disabled in this
+    /// build; kept for settings compatibility).
     pub check_for_updates: bool,
     /// Download verified updates in the background; restarting remains explicit.
     pub download_updates_automatically: bool,
@@ -743,7 +744,7 @@ impl Default for Settings {
             keep_chats_archived: true,
             proxy: String::new(),
             remembered_call_proxy: None,
-            check_for_updates: true,
+            check_for_updates: false,
             download_updates_automatically: false,
             save_contacts_to_phone: true,
             voice_speed: 1.0,
@@ -1390,7 +1391,7 @@ mod tests {
             serde_json::from_str(r#"{"theme":"light","future_field":1}"#).expect("parses");
         assert_eq!(parsed.theme, ThemeChoice::Light);
         assert!(parsed.enter_sends);
-        assert!(parsed.check_for_updates);
+        assert!(!parsed.check_for_updates);
         assert!(!parsed.download_updates_automatically);
         assert!(parsed.show_wallpaper);
         assert_eq!(parsed.wallpaper_color, WallpaperColor::Theme);

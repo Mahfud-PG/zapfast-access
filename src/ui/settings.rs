@@ -53,29 +53,6 @@ fn translated(locale: Locale, source: &'static str) -> Text {
     }
 }
 
-/// How the last check for a newer release went, in a sentence.
-fn update_status(app: &App) -> Text {
-    use crate::updates::CheckState;
-    let locale = app.locale;
-    let filled = |source, value: &str| {
-        let text = translated(locale, source);
-        Text {
-            shown: text.shown.replace("{}", value).into(),
-            source: text.source.replace("{}", value).into(),
-        }
-    };
-    match (&app.update_check, &app.update) {
-        (CheckState::Checking, _) => translated(locale, "Checking…"),
-        (CheckState::Failed(error), _) => filled("Could not check: {}", error),
-        (_, Some(release)) => filled("ZapFast {} is available", &release.version),
-        (CheckState::Checked, None) => filled(
-            "ZapFast {} is the newest version",
-            env!("CARGO_PKG_VERSION"),
-        ),
-        (CheckState::Unchecked, None) => filled("You have ZapFast {}", env!("CARGO_PKG_VERSION")),
-    }
-}
-
 /// The words a settings row is found by: its title and description, and for
 /// rows that draw themselves, the labels of what they contain.
 #[derive(Debug, Default)]
@@ -854,38 +831,6 @@ fn sections(app: &App) -> Vec<Section> {
             },
         );
     }
-    system.toggle(
-        translated(locale, "Check for updates"),
-        translated(
-            locale,
-            "Asks GitHub once a day, sending only the ZapFast version.",
-        ),
-        |settings| &mut settings.check_for_updates,
-    );
-    system.row(
-        translated(locale, "Check for updates now"),
-        update_status(app),
-        move |ui, app| {
-            let checking = app.update_check == crate::updates::CheckState::Checking;
-            let label = crate::i18n::gettext(locale, "Check now");
-            let clicked = ui
-                .add_enabled_ui(!checking, |ui| {
-                    theme::pill_button(ui, &app.palette, &label, false).clicked()
-                })
-                .inner;
-            if clicked {
-                app.actions.push(Action::CheckForUpdates);
-            }
-        },
-    );
-    system.toggle(
-        translated(locale, "Download updates automatically"),
-        translated(
-            locale,
-            "You still choose when to restart. Package managers and Flatpak update ZapFast themselves.",
-        ),
-        |settings| &mut settings.download_updates_automatically,
-    );
     let environment = app
         .settings
         .proxy
@@ -2577,9 +2522,6 @@ mod tests {
 
     fn window(locale: Locale) -> Section {
         let mut window = Section::new(translated(locale, "Notifications"));
-        window.toggle("Check for updates", "Ask GitHub once a day.", |settings| {
-            &mut settings.check_for_updates
-        });
         let (title, description) = sound_text(locale, false);
         window.row(title, description, |_, _| {});
         window.toggle(
@@ -2594,7 +2536,7 @@ mod tests {
     fn an_empty_search_shows_every_row() {
         let filter = Filter::new("  ");
         assert!(filter.is_empty());
-        assert_eq!(window(Locale::English).visible(&filter).1.len(), 3);
+        assert_eq!(window(Locale::English).visible(&filter).1.len(), 2);
     }
 
     #[test]
@@ -2604,7 +2546,7 @@ mod tests {
             rows("SOUND"),
             ["Message sound", "Play sounds for group messages"]
         );
-        assert_eq!(rows("github"), ["Check for updates"]);
+        assert!(rows("github").is_empty(), "no update rows in this build");
         assert!(rows("proxy").is_empty(), "an empty section is left out");
         // German folds its umlauts, so "tone" finds "Töne".
         let german = |query| titles(window(Locale::German), &Filter::new(query));
@@ -2676,11 +2618,11 @@ mod tests {
     #[test]
     fn a_matching_section_title_keeps_all_its_rows() {
         let rows = titles(window(Locale::German), &Filter::new("notifications"));
-        assert_eq!(rows.len(), 3);
+        assert_eq!(rows.len(), 2);
         let rows = titles(window(Locale::German), &Filter::new("benachrichtigungen"));
-        assert_eq!(rows.len(), 3);
+        assert_eq!(rows.len(), 2);
         let rows = titles(window(Locale::Turkish), &Filter::new("bildirimler"));
-        assert_eq!(rows.len(), 3);
+        assert_eq!(rows.len(), 2);
     }
 
     #[test]
