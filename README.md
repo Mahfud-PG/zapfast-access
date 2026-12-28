@@ -4,6 +4,19 @@
 
 <h1 align="center">ZapFast</h1>
 
+> **Unofficial accessibility fork — `Mahfud-PG/zapfast-access`**
+>
+> This is a personal fork of [ZapFast](https://github.com/crmne/zapfast) by Mahfud PG, based on v0.23.0 (MIT, Carmine Paolino). It is not affiliated with or endorsed by the upstream project.
+>
+> Changes in this fork:
+> - Voice and audio messages: **Space** plays or pauses the focused message in the message list, without leaving the keyboard.
+> - The message menu (`Shift+F10`) has **Play/Pause** and **Stop** rows, plus the existing playback-speed choices.
+> - Voice-note auto-play continues through the consecutive run of voice notes, including ones already heard and your own; text, images, or audio files in between still stop it.
+> - ZapFast opens at the chat list/home: it no longer reopens the last chat at startup or when a window is reopened from the tray.
+> - In-app update checks and the upstream updater are disabled.
+>
+> Download installers from this repository's **Releases** page. Upstream documentation and links below describe ZapFast generally and may mention features this fork changes.
+
 <p align="center"><strong>WhatsApp, native and fast.</strong><br>A lightweight WhatsApp app for Linux, macOS, and Windows.</p>
 
 <p align="center">
