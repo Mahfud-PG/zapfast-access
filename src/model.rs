@@ -3687,6 +3687,10 @@ pub enum Dialog {
         message: String,
         button: usize,
     },
+    /// Picks one of a message's web links when there is more than one.
+    PickLink {
+        links: Vec<(String, Option<String>)>,
+    },
     /// Previews a group invite link before joining.
     JoinGroup,
     /// Confirms setting aside an archive whose key is gone.

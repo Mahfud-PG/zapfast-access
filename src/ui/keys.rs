@@ -690,13 +690,108 @@ pub fn focused_message(app: &App, ctx: &egui::Context) -> Option<(ChatId, String
     Some((chat.clone(), messages.get(first)?.id.clone()))
 }
 
+/// What Space or Enter does on the focused message: the bubble's main action.
+/// Audio plays or pauses, video plays or pauses (a GIF or file opens in the
+/// system viewer), a picture opens its preview, a document opens its file; a
+/// file not downloaded yet is fetched first. Text opens its one link, or a
+/// list to choose from when it holds several. Cards use their own button
+/// (map, stickers, poll results). Nothing for anything else.
+fn primary_message_actions(chat: &str, message: &crate::model::Message) -> Vec<Action> {
+    use crate::model::{Content, MediaState};
+    let id = &message.id;
+    let download = |chat: &str, id: &str| Action::Download {
+        manual: true,
+        card: None,
+        chat: chat.to_owned(),
+        message: id.to_owned(),
+    };
+    match &message.content {
+        Content::Audio { media, .. } => match &media.path {
+            Some(path) => vec![Action::PlayVoice {
+                message: id.clone(),
+                path: path.clone(),
+            }],
+            None => vec![
+                download(chat, id),
+                Action::PlayVoiceWhenDownloaded(id.clone()),
+            ],
+        },
+        Content::Video { media, gif, .. } => match &media.path {
+            Some(path) if *gif => vec![Action::OpenFile(path.clone())],
+            Some(path) => vec![Action::PlayVideo {
+                message: id.clone(),
+                path: path.clone(),
+            }],
+            None => {
+                let mut actions = Vec::new();
+                if !matches!(media.state, MediaState::Downloading) {
+                    actions.push(download(chat, id));
+                }
+                if !*gif {
+                    actions.push(Action::PlayVideoWhenDownloaded(id.clone()));
+                }
+                actions
+            }
+        },
+        Content::Image { media, .. } => match &media.path {
+            Some(path) => vec![match crate::image_preview::open_target(path, true) {
+                crate::image_preview::OpenTarget::Preview => Action::PreviewImage {
+                    path: path.clone(),
+                    chat: chat.to_owned(),
+                    message: id.clone(),
+                    card: None,
+                },
+                crate::image_preview::OpenTarget::External => Action::OpenFile(path.clone()),
+            }],
+            None if !matches!(media.state, MediaState::Downloading) => vec![download(chat, id)],
+            None => Vec::new(),
+        },
+        Content::Document { media, .. } => match &media.path {
+            Some(path) => vec![Action::OpenFile(path.clone())],
+            None if !matches!(media.state, MediaState::Downloading) => vec![download(chat, id)],
+            None => Vec::new(),
+        },
+        Content::Text { .. } => {
+            let mut links = message.content.web_links();
+            match links.len() {
+                0 => Vec::new(),
+                1 => vec![Action::OpenUrl(links.remove(0).0)],
+                _ => vec![Action::ShowDialog(Dialog::PickLink { links })],
+            }
+        }
+        Content::StickerPack { .. } => vec![Action::ViewStickerPack(id.clone())],
+        Content::Location {
+            latitude,
+            longitude,
+            ..
+        }
+        | Content::LiveLocation {
+            latitude,
+            longitude,
+            ..
+        } => vec![Action::OpenUrl(crate::geo::map_url(crate::geo::Spot {
+            latitude: *latitude,
+            longitude: *longitude,
+        }))],
+        Content::Poll { state, .. } if state.voters > 0 => {
+            vec![Action::ShowDialog(Dialog::PollResults {
+                chat: chat.to_owned(),
+                message: id.clone(),
+            })]
+        }
+        _ => Vec::new(),
+    }
+}
+
 /// Takes this frame's key for the focused message `id`, if any, and returns
 /// what it does: each key is the message menu's item of the same name, with
 /// the same conditions, so the keys never offer what the menu does not.
 /// Shift+F10 opens the menu itself: egui never reports the Applications
-/// key. Enter opens no message's menu: only a call, whose menu is all it
-/// offers, opens it on Space or Enter too. A key whose item the menu does
-/// not offer does nothing, except Shift+Delete, which says why.
+/// key. Space and Enter do the message's main action (playing audio and
+/// video, opening pictures, files and links, downloading what is not here
+/// yet); on a call record, whose menu is all it offers, they open that menu.
+/// A key whose item the menu does not offer does nothing, except Shift+Delete,
+/// which says why.
 fn message_keys(app: &mut App, ctx: &egui::Context, chat: &str, id: &str) -> Vec<Action> {
     use crate::ui::conversation as view;
     // Every key below is a press: a frame without one has nothing to take.
@@ -729,6 +824,11 @@ fn message_keys(app: &mut App, ctx: &egui::Context, chat: &str, id: &str) -> Vec
     // Enter open that menu and the other keys that act on a message leave it
     // alone.
     let record = matches!(message.content, crate::model::Content::Call { .. });
+    let primary = if record {
+        Vec::new()
+    } else {
+        primary_message_actions(chat, message)
+    };
     let mut actions = Vec::new();
     let mut revoke_refused = None;
     let moderator = app.moderates(chat);
@@ -760,26 +860,8 @@ fn message_keys(app: &mut App, ctx: &egui::Context, chat: &str, id: &str) -> Vec
             if crate::app::can_forward(message) {
                 actions.push(view::forward_action(chat, id));
             }
-        } else if let crate::model::Content::Audio { .. } = &message.content
-            && take_plain(input, Key::Space)
-        {
-            // Play or pause what the bubble's button does; a clip not
-            // downloaded yet is fetched whole and plays when it lands.
-            match message.content.media().and_then(|media| media.path.clone()) {
-                Some(path) => actions.push(Action::PlayVoice {
-                    message: id.to_owned(),
-                    path,
-                }),
-                None => {
-                    actions.push(Action::Download {
-                        manual: true,
-                        card: None,
-                        chat: chat.to_owned(),
-                        message: id.to_owned(),
-                    });
-                    actions.push(Action::PlayVoiceWhenDownloaded(id.to_owned()));
-                }
-            }
+        } else if !primary.is_empty() && take_space_or_enter(input) {
+            actions.extend(primary);
         } else if take_delete(input, Modifiers::SHIFT) {
             // Never a deletion: the confirmation that "Delete for everyone"
             // opens, where the menu offers it.
@@ -1467,8 +1549,8 @@ pub const SHORTCUTS: &[(&str, &str)] = &[
     ("C", "Copy the message (in the message list)"),
     ("F", "Forward the message (in the message list)"),
     (
-        "Space",
-        "Play or pause the voice or audio message (in the message list)",
+        "Space / Enter",
+        "Play, pause, open, or download the focused message (in the message list)",
     ),
     (
         DELETE_KEYS,
@@ -1571,9 +1653,9 @@ pub fn does(locale: crate::i18n::Locale, what: &'static str) -> std::borrow::Cow
         "Forward the message (in the message list)" => {
             gettext(locale, "Forward the message (in the message list)")
         }
-        "Play or pause the voice or audio message (in the message list)" => gettext(
+        "Play, pause, open, or download the focused message (in the message list)" => gettext(
             locale,
-            "Play or pause the voice or audio message (in the message list)",
+            "Play, pause, open, or download the focused message (in the message list)",
         ),
         "Delete the message for me (in the message list)" => {
             gettext(locale, "Delete the message for me (in the message list)")
@@ -1771,10 +1853,192 @@ mod tests {
         );
     }
 
-    /// Space leaves a message that holds no audio alone, P plays nothing,
-    /// and Shift+Space is no play key.
+    fn test_media(path: Option<&str>, state: crate::model::MediaState) -> crate::model::Media {
+        crate::model::Media {
+            mime: "application/octet-stream".into(),
+            size: 1,
+            width: None,
+            height: None,
+            album: None,
+            path: path.map(std::path::PathBuf::from),
+            state,
+        }
+    }
+
+    fn download_action(chat: &str, id: &str) -> Action {
+        Action::Download {
+            manual: true,
+            card: None,
+            chat: chat.to_owned(),
+            message: id.to_owned(),
+        }
+    }
+
+    /// Space on a video plays it, on a GIF or a picture opens the file or its
+    /// preview, and on anything not downloaded yet starts the download.
     #[test]
-    fn space_is_only_for_audio_messages_and_takes_no_modifier() {
+    fn space_plays_video_and_opens_or_downloads_pictures() {
+        use crate::model::{Content, MediaState};
+        let ctx = egui::Context::default();
+
+        let (_root, mut app, chat) = app_with(vec![(
+            "video",
+            Content::Video {
+                caption: None,
+                media: test_media(Some("clip.mp4"), MediaState::Idle),
+                seconds: Some(5),
+                gif: false,
+                note: false,
+            },
+        )]);
+        app.page = Page::Chats;
+        assert_eq!(
+            press_in_list(&mut app, &ctx, &chat, Key::Space),
+            [Action::PlayVideo {
+                message: "video".into(),
+                path: "clip.mp4".into(),
+            }]
+        );
+
+        let (_root, mut app, chat) = app_with(vec![(
+            "video",
+            Content::Video {
+                caption: None,
+                media: test_media(None, MediaState::Idle),
+                seconds: Some(5),
+                gif: false,
+                note: false,
+            },
+        )]);
+        app.page = Page::Chats;
+        assert_eq!(
+            press_in_list(&mut app, &ctx, &chat, Key::Enter),
+            [
+                download_action(&chat, "video"),
+                Action::PlayVideoWhenDownloaded("video".into()),
+            ]
+        );
+
+        let (_root, mut app, chat) = app_with(vec![(
+            "gif",
+            Content::Video {
+                caption: None,
+                media: test_media(Some("funny.mp4"), MediaState::Idle),
+                seconds: Some(2),
+                gif: true,
+                note: false,
+            },
+        )]);
+        app.page = Page::Chats;
+        assert_eq!(
+            press_in_list(&mut app, &ctx, &chat, Key::Space),
+            [Action::OpenFile("funny.mp4".into())]
+        );
+
+        let (_root, mut app, chat) = app_with(vec![(
+            "photo",
+            Content::Image {
+                caption: None,
+                media: test_media(Some("photo.png"), MediaState::Idle),
+                motion: None,
+            },
+        )]);
+        app.page = Page::Chats;
+        assert_eq!(
+            press_in_list(&mut app, &ctx, &chat, Key::Space),
+            [Action::PreviewImage {
+                path: "photo.png".into(),
+                chat: chat.clone(),
+                message: "photo".into(),
+                card: None,
+            }]
+        );
+
+        let (_root, mut app, chat) = app_with(vec![(
+            "photo",
+            Content::Image {
+                caption: None,
+                media: test_media(None, MediaState::Idle),
+                motion: None,
+            },
+        )]);
+        app.page = Page::Chats;
+        assert_eq!(
+            press_in_list(&mut app, &ctx, &chat, Key::Space),
+            [download_action(&chat, "photo")]
+        );
+    }
+
+    /// Space and Enter open a downloaded document and start downloading one
+    /// still on WhatsApp's servers.
+    #[test]
+    fn space_and_enter_open_or_download_a_document() {
+        use crate::model::{Content, MediaState};
+        let ctx = egui::Context::default();
+        let document = |path| Content::Document {
+            media: test_media(path, MediaState::Idle),
+            file_name: "report.pdf".into(),
+            caption: None,
+            pages: None,
+        };
+
+        let (_root, mut app, chat) = app_with(vec![("doc", document(Some("report.pdf")))]);
+        app.page = Page::Chats;
+        assert_eq!(
+            press_in_list(&mut app, &ctx, &chat, Key::Space),
+            [Action::OpenFile("report.pdf".into())]
+        );
+        assert_eq!(
+            press_in_list(&mut app, &ctx, &chat, Key::Enter),
+            [Action::OpenFile("report.pdf".into())]
+        );
+
+        let (_root, mut app, chat) = app_with(vec![("doc", document(None))]);
+        app.page = Page::Chats;
+        assert_eq!(
+            press_in_list(&mut app, &ctx, &chat, Key::Space),
+            [download_action(&chat, "doc")]
+        );
+    }
+
+    /// A text's one link opens on Space; several links open a chooser instead
+    /// of silently taking the first.
+    #[test]
+    fn space_opens_a_texts_link_or_offers_the_links_to_choose() {
+        use crate::model::{Content, Dialog};
+        let ctx = egui::Context::default();
+
+        let (_root, mut app, chat) =
+            app_with(vec![("one", Content::text("Read https://a.org today"))]);
+        app.page = Page::Chats;
+        assert_eq!(
+            press_in_list(&mut app, &ctx, &chat, Key::Space),
+            [Action::OpenUrl("https://a.org/".into())]
+        );
+
+        let (_root, mut app, chat) = app_with(vec![(
+            "many",
+            Content::text("Two https://a.org https://b.org"),
+        )]);
+        app.page = Page::Chats;
+        let actions = press_in_list(&mut app, &ctx, &chat, Key::Space);
+        assert_eq!(actions.len(), 1);
+        let Action::ShowDialog(Dialog::PickLink { links }) = &actions[0] else {
+            panic!("expected a link chooser, got {actions:?}");
+        };
+        assert_eq!(
+            links
+                .iter()
+                .map(|(url, _)| url.as_str())
+                .collect::<Vec<_>>(),
+            ["https://a.org/", "https://b.org/"]
+        );
+    }
+
+    /// Space leaves plain text alone, P plays nothing, and Shift+Space is no
+    /// action key.
+    #[test]
+    fn space_leaves_plain_text_and_takes_no_modifier() {
         let (_root, mut app, chat) = app_with(vec![("text", crate::model::Content::text("Hello"))]);
         app.page = Page::Chats;
         let ctx = egui::Context::default();

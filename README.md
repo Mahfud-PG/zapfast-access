@@ -9,7 +9,7 @@
 > This is a personal fork of [ZapFast](https://github.com/crmne/zapfast) by Mahfud PG, based on v0.23.0 (MIT, Carmine Paolino). It is not affiliated with or endorsed by the upstream project.
 >
 > Changes in this fork:
-> - Voice and audio messages: **Space** plays or pauses the focused message in the message list, without leaving the keyboard.
+> - Message list: **Space** or **Enter** performs the focused message's main action — play/pause voice, audio, and video; open a picture preview; open a document; download what is not here yet; open a link (a chooser lists several).
 > - The message menu (`Shift+F10`) has **Play/Pause** and **Stop** rows, plus the existing playback-speed choices.
 > - Voice-note auto-play continues through the consecutive run of voice notes, including ones already heard and your own; text, images, or audio files in between still stop it.
 > - ZapFast opens at the chat list/home: it no longer reopens the last chat at startup or when a window is reopened from the tray.

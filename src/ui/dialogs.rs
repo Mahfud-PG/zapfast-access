@@ -75,7 +75,8 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 Dialog::SendLocation(_) => 420.0,
                 Dialog::PollResults { .. }
                 | Dialog::InteractiveList { .. }
-                | Dialog::MessageInfo { .. } => {
+                | Dialog::MessageInfo { .. }
+                | Dialog::PickLink { .. } => {
                     420.0_f32.min((ui.ctx().content_rect().width() - 64.0).max(180.0))
                 }
                 Dialog::Labels => 460.0,
@@ -99,6 +100,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     message,
                     button,
                 } => interactive_list(app, ui, &chat, &message, button),
+                Dialog::PickLink { links } => pick_link(app, ui, &links),
                 Dialog::Labels => super::labels::manager(app, ui, &palette),
                 Dialog::Shortcuts => shortcuts(app, ui),
                 Dialog::About => about(app, ui),
@@ -293,6 +295,128 @@ fn interactive_list(app: &mut App, ui: &mut egui::Ui, chat: &str, message: &str,
                 }
             });
         });
+}
+
+/// Picks one link from a message that holds several: each row shows its
+/// title (or the address) and the address under it, and opens the one chosen.
+fn pick_link(app: &mut App, ui: &mut egui::Ui, links: &[(String, Option<String>)]) {
+    use super::widgets;
+    let palette = app.palette;
+    ui.horizontal(|ui| {
+        let label = crate::i18n::gettext(app.locale, "Choose a link");
+        let heading = widgets::line(
+            ui,
+            &label,
+            theme::semibold(18.0),
+            palette.text,
+            (ui.available_width() - 36.0).max(1.0),
+            2,
+        );
+        let (rect, _) = ui.allocate_exact_size(heading.size(), Sense::hover());
+        heading.paint(ui, rect.min, palette.text);
+        ui.with_layout(super::mirror::from_end(ui, Align::Center), |ui| {
+            if theme::icon_button(
+                ui,
+                Icon::X,
+                16.0,
+                palette.secondary,
+                palette.text,
+                &crate::i18n::gettext(app.locale, "Close"),
+            )
+            .clicked()
+            {
+                app.actions.push(Action::CloseDialog);
+            }
+        });
+    });
+    ui.add_space(6.0);
+    let mut first: Option<egui::Response> = None;
+    let height = (ui.ctx().content_rect().height() - 220.0).clamp(80.0, 360.0);
+    egui::ScrollArea::vertical()
+        .id_salt("pick-link")
+        .max_height(height)
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 4.0;
+            for (index, (url, title)) in links.iter().enumerate() {
+                let title = title.as_deref().filter(|title| !title.trim().is_empty());
+                let height = if title.is_some() { 50.0 } else { 36.0 };
+                let (rect, _) =
+                    ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+                let response = ui.interact(
+                    rect,
+                    ui.scope_id().with(("pick-link", index, url)),
+                    Sense::click(),
+                );
+                let accessible = match title {
+                    Some(title) => format!("{title}, {url}"),
+                    None => url.clone(),
+                };
+                response.widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::Role::Button, true, &accessible)
+                });
+                theme::reveal_focus(&response);
+                if response.hovered() || response.has_focus() {
+                    ui.painter().rect_filled(
+                        rect,
+                        8.0,
+                        palette
+                            .text
+                            .gamma_multiply(if response.is_pointer_button_down_on() {
+                                0.10
+                            } else {
+                                0.06
+                            }),
+                    );
+                }
+                let text_width = (rect.width() - 20.0).max(1.0);
+                let main = widgets::line(
+                    ui,
+                    title.unwrap_or(url),
+                    theme::medium(14.0),
+                    palette.text,
+                    text_width,
+                    1,
+                );
+                let main_at = rect.min
+                    + vec2(
+                        10.0,
+                        if title.is_some() {
+                            8.0
+                        } else {
+                            ((rect.height() - main.size().y) / 2.0).max(0.0)
+                        },
+                    );
+                main.paint(ui, main_at, palette.text);
+                if title.is_some() {
+                    let address = widgets::line(
+                        ui,
+                        url,
+                        theme::regular(12.5),
+                        palette.secondary,
+                        text_width,
+                        1,
+                    );
+                    address.paint(
+                        ui,
+                        rect.min + vec2(10.0, 8.0 + main.size().y + 4.0),
+                        palette.secondary,
+                    );
+                }
+                theme::focus_outline(ui, response.id, rect, 8.0);
+                if first.is_none() {
+                    first = Some(response.clone());
+                }
+                if response.clicked() {
+                    app.actions.push(Action::OpenUrl(url.clone()));
+                    app.actions.push(Action::CloseDialog);
+                }
+            }
+        });
+    if ui.memory(|memory| memory.focused().is_none())
+        && let Some(first) = first
+    {
+        first.request_focus();
+    }
 }
 
 /// List choices preserve emoji and wrap their descriptions without clipping.

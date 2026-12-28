@@ -703,10 +703,14 @@ for later messages. A message may start at 1x for a moment, also when you
 replay it, while ZapFast prepares the faster sound. To give one chat its own speed, right-click the chat in the
 list and pick **Voice message speed**. That chat then always plays at its own
 speed, and the chip there changes only that chat. Pick **Default** to follow
-the speed of the other chats again. With the message list focused, `Space`
-plays or pauses the current voice or audio message, and the message menu
-(`Shift+F10`) offers **Play** or **Pause** and **Stop** for it, and every
-playback speed once its clip is downloaded. A voice message keeps playing when you
+the speed of the other chats again. With the message list focused, `Space` or
+`Enter` performs the focused message's main action: it plays or pauses a voice,
+audio, or video message, opens a picture in the preview, opens a downloaded
+document, downloads what is not downloaded yet and plays or opens it once it
+lands, and opens links—one link goes straight to the browser, several open a
+list to choose from. On a call record it opens the call menu. The message menu
+(`Shift+F10`) offers **Play** or **Pause**, **Stop**, the other actions, and
+every playback speed once the clip is downloaded. A voice message keeps playing when you
 open another chat, with a bar under the header there to pause it, stop it, or
 go back to it. With no chat open, the bar sits at the top of the window,
 below the window buttons. When a voice message ends, playback carries on
@@ -1460,7 +1464,7 @@ invitation's **View invite**, so none of them needs the pointer, and what is abo
 the replied message and the sender's info in a group. The right-click menu is
 unchanged. In the list, R replies to the current message and moves to the
 message input, E reacts to it, C copies its text (or a downloaded picture), F
-forwards it, Space plays or pauses its voice or audio message, G goes to the message it replies to, Delete (on a Mac, Delete or
+forwards it, Space or Enter plays, pauses, opens, or downloads the focused message (a video, picture, document, or link, not only voice), G goes to the message it replies to, Delete (on a Mac, Delete or
 Fn+Delete) asks to delete it for you, and Shift+Delete asks to delete it for
 everyone, with the same dialog as the menu, when that is allowed; otherwise it
 says why.
