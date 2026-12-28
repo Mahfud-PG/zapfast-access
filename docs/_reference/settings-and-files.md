@@ -418,9 +418,12 @@ opens the other.
 
 ## Updates
 
-This build has update checks and the in-app updater disabled: ZapFast does
-not contact GitHub for releases, offer a new version, or download one. The
-`check_for_updates` setting is kept only so older settings files still load.
+When ZapFast starts and its window opens, it asks GitHub once whether a newer
+release of `Mahfud-PG/zapfast-access` exists. If one does, a dialog offers
+**Open release page** or **Later**; nothing downloads or installs by itself,
+so the decision stays with the reader. Network failures are ignored silently.
+The old in-app updater is disabled: `check_for_updates` is kept only so older
+settings files still load.
 
 ## The log
 

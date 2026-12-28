@@ -76,7 +76,8 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 Dialog::PollResults { .. }
                 | Dialog::InteractiveList { .. }
                 | Dialog::MessageInfo { .. }
-                | Dialog::PickLink { .. } => {
+                | Dialog::PickLink { .. }
+                | Dialog::UpdateAvailable { .. } => {
                     420.0_f32.min((ui.ctx().content_rect().width() - 64.0).max(180.0))
                 }
                 Dialog::Labels => 460.0,
@@ -101,6 +102,9 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     button,
                 } => interactive_list(app, ui, &chat, &message, button),
                 Dialog::PickLink { links } => pick_link(app, ui, &links),
+                Dialog::UpdateAvailable { version, url } => {
+                    update_available(app, ui, &version, &url)
+                }
                 Dialog::Labels => super::labels::manager(app, ui, &palette),
                 Dialog::Shortcuts => shortcuts(app, ui),
                 Dialog::About => about(app, ui),
@@ -295,6 +299,36 @@ fn interactive_list(app: &mut App, ui: &mut egui::Ui, chat: &str, message: &str,
                 }
             });
         });
+}
+
+/// A newer release: the reader decides between opening its release page in
+/// the browser and staying on this version; nothing is downloaded here.
+fn update_available(app: &mut App, ui: &mut egui::Ui, version: &str, url: &str) {
+    use super::widgets;
+    let palette = app.palette;
+    let locale = app.locale;
+    theme::text(
+        ui,
+        crate::i18n::gettext(locale, "Update available"),
+        theme::semibold(20.0),
+        palette.text,
+    );
+    let body = crate::i18n::gettext(locale, "ZapFast Access {} is available. You have {}.")
+        .replacen("{}", version, 1)
+        .replacen("{}", env!("CARGO_PKG_VERSION"), 1);
+    widgets::rich_text(ui, &body, theme::regular(14.0), palette.secondary);
+    ui.add_space(8.0);
+    let open = crate::i18n::gettext(locale, "Open release page");
+    let later = crate::i18n::gettext(locale, "Later");
+    ui.horizontal(|ui| {
+        if theme::pill_button(ui, &palette, &open, true).clicked() {
+            app.actions.push(Action::OpenUrl(url.to_owned()));
+            app.actions.push(Action::CloseDialog);
+        }
+        if theme::pill_button(ui, &palette, &later, false).clicked() {
+            app.actions.push(Action::CloseDialog);
+        }
+    });
 }
 
 /// Picks one link from a message that holds several: each row shows its

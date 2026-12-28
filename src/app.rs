@@ -1068,6 +1068,9 @@ pub struct App {
     pub update_download: crate::updates::DownloadState,
     pub update_support: Option<Result<crate::updates::Installation, String>>,
     update_inspecting: bool,
+    /// Whether the once-per-launch check of this fork's releases has been
+    /// started; it runs when the first window opens.
+    access_update_checked: bool,
     pub update_arguments: Vec<String>,
     /// Whether to scroll the conversation to its newest message.
     pub scroll_to_bottom: bool,
@@ -2190,6 +2193,7 @@ impl App {
             update_download: Default::default(),
             update_support: None,
             update_inspecting: false,
+            access_update_checked: false,
             update_arguments: Vec::new(),
             scroll_to_bottom: true,
             scroll_to_bottom_forced: false,
@@ -3517,6 +3521,12 @@ impl App {
         // link or a notification opens after this, through its action.
         if self.window_hidden {
             self.close_open_chat();
+        }
+        // Ask this fork's GitHub releases once per launch, when a window first
+        // opens: the answer only offers the release page; nothing downloads.
+        if !self.access_update_checked && !self.backend.is_offline() {
+            self.access_update_checked = true;
+            self.backend.send(Command::CheckAccessUpdate);
         }
         // Texture handles belong to the window's egui context. Keep the
         // underlying pictures and recreate handles for the new window.
@@ -6551,6 +6561,15 @@ impl App {
             Event::UpdateChecked(Err(error)) => {
                 self.update_check = crate::updates::CheckState::Failed(error);
             }
+            Event::AccessUpdateChecked(Ok(Some(release))) => {
+                if self.dialog.is_none() && !self.app_lock.is_locked() {
+                    self.dialog = Some(Dialog::UpdateAvailable {
+                        version: release.version,
+                        url: release.url,
+                    });
+                }
+            }
+            Event::AccessUpdateChecked(_) => {}
             Event::UpdateSupport(result) => {
                 self.update_support = Some(result);
                 self.update_inspecting = false;
@@ -34180,6 +34199,55 @@ mod tests {
                 .iter()
                 .any(|action| matches!(action, Action::OpenFolder(_)))
         );
+    }
+
+    #[test]
+    fn opening_a_window_checks_the_forks_latest_release_once() {
+        let root = tempfile::tempdir().unwrap();
+        let (mut app, _events) = App::headless(AppDirs::under(root.path()), Settings::default());
+        let (backend, mut commands) = crate::backend::Backend::recording();
+        app.backend = backend;
+        let ctx = egui::Context::default();
+        app.attach(&ctx);
+        assert!(matches!(
+            commands.try_recv(),
+            Ok(crate::backend::Command::CheckAccessUpdate)
+        ));
+        app.window_gone();
+        app.attach(&ctx);
+        assert!(commands.try_recv().is_err(), "checked only once per launch");
+    }
+
+    #[test]
+    fn a_newer_fork_release_opens_the_update_dialog_and_nothing_else() {
+        let root = tempfile::tempdir().unwrap();
+        let (mut app, events) = App::headless(AppDirs::under(root.path()), Settings::default());
+        let release = crate::updates::Release {
+            version: "0.23.3".into(),
+            url: "https://github.com/Mahfud-PG/zapfast-access/releases/tag/v0.23.3".into(),
+            published_at: None,
+        };
+        events
+            .send(crate::backend::Event::AccessUpdateChecked(Ok(Some(
+                release.clone(),
+            ))))
+            .unwrap();
+        app.handle_events();
+        assert_eq!(
+            app.dialog,
+            Some(crate::model::Dialog::UpdateAvailable {
+                version: release.version.clone(),
+                url: release.url.clone(),
+            })
+        );
+
+        let root = tempfile::tempdir().unwrap();
+        let (mut app, events) = App::headless(AppDirs::under(root.path()), Settings::default());
+        events
+            .send(crate::backend::Event::AccessUpdateChecked(Ok(None)))
+            .unwrap();
+        app.handle_events();
+        assert_eq!(app.dialog, None, "nothing new, no dialog");
     }
 
     #[test]

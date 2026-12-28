@@ -31,7 +31,9 @@ is.
   calls. Chats and calls are end-to-end encrypted, channels are not, and
   WhatsApp handles your account under
   [its own privacy policy](https://www.whatsapp.com/legal/privacy-policy).
-- **GitHub**: not contacted by this build, because update checks are disabled.
+- **GitHub**, once when ZapFast starts and its window opens, to ask whether
+  this fork has a newer release. The release page opens only when you choose
+  it; nothing downloads automatically.
 - **A website whose link you write** in a new message, and the site that hosts
   its picture, to make the preview. This happens when you pause typing, before
   you send. ZapFast makes no previews while **Disable link previews** is on in

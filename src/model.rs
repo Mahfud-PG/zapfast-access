@@ -3691,6 +3691,11 @@ pub enum Dialog {
     PickLink {
         links: Vec<(String, Option<String>)>,
     },
+    /// Tells the reader a newer release exists and offers its release page.
+    UpdateAvailable {
+        version: String,
+        url: String,
+    },
     /// Previews a group invite link before joining.
     JoinGroup,
     /// Confirms setting aside an archive whose key is gone.

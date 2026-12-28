@@ -1492,6 +1492,8 @@ pub enum Command {
     },
     /// Ask GitHub whether a newer release exists.
     CheckForUpdates,
+    /// Checks this fork's own releases once when the window opens; no download.
+    CheckAccessUpdate,
     InspectUpdate,
     DownloadUpdate {
         release: crate::updates::Release,
@@ -1969,6 +1971,8 @@ pub enum Event {
     /// A check for a newer release than this build ended: the release if
     /// there is one, or why GitHub could not be asked.
     UpdateChecked(Result<Option<crate::updates::Release>, String>),
+    /// The startup check of this fork's releases ended.
+    AccessUpdateChecked(Result<Option<crate::updates::Release>, String>),
     UpdateSupport(Result<crate::updates::Installation, String>),
     UpdateProgress {
         received: u64,
