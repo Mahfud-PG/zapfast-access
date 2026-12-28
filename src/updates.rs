@@ -58,6 +58,14 @@ pub fn updater() -> anyhow::Result<Updater> {
     Ok(Updater::new(CONFIG, ReqwestTransport::new(builder)?))
 }
 
+/// The direct download address of this fork's Windows x64 installer for
+/// `version`: the release page need not be visited to get the MSI.
+pub fn installer_url(version: &str) -> String {
+    format!(
+        "https://github.com/Mahfud-PG/zapfast-access/releases/download/v{version}/zapfast-v{version}-x86_64-pc-windows-msvc.msi"
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -67,6 +75,14 @@ mod tests {
         CONFIG.validate().unwrap();
         assert_eq!(CONFIG.current_version, env!("CARGO_PKG_VERSION"));
         assert_eq!(CONFIG.slug, "zapfast");
+    }
+
+    #[test]
+    fn the_installer_url_points_at_the_release_msi() {
+        assert_eq!(
+            installer_url("0.23.3"),
+            "https://github.com/Mahfud-PG/zapfast-access/releases/download/v0.23.3/zapfast-v0.23.3-x86_64-pc-windows-msvc.msi"
+        );
     }
 
     #[test]

@@ -420,10 +420,11 @@ opens the other.
 
 When ZapFast starts and its window opens, it asks GitHub once whether a newer
 release of `Mahfud-PG/zapfast-access` exists. If one does, a dialog offers
-**Open release page** or **Later**; nothing downloads or installs by itself,
-so the decision stays with the reader. Network failures are ignored silently.
-The old in-app updater is disabled: `check_for_updates` is kept only so older
-settings files still load.
+**Download installer** or **Later**. **Download installer** tells the browser
+to save that release's Windows MSI directly, so the release page need not be
+visited by hand; nothing installs by itself. Network failures are ignored
+silently. The old in-app updater is disabled: `check_for_updates` is kept only
+so older settings files still load.
 
 ## The log
 

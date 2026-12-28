@@ -6563,9 +6563,11 @@ impl App {
             }
             Event::AccessUpdateChecked(Ok(Some(release))) => {
                 if self.dialog.is_none() && !self.app_lock.is_locked() {
+                    let version = release.version;
+                    let download_url = crate::updates::installer_url(&version);
                     self.dialog = Some(Dialog::UpdateAvailable {
-                        version: release.version,
-                        url: release.url,
+                        version,
+                        download_url,
                     });
                 }
             }
@@ -34237,7 +34239,7 @@ mod tests {
             app.dialog,
             Some(crate::model::Dialog::UpdateAvailable {
                 version: release.version.clone(),
-                url: release.url.clone(),
+                download_url: crate::updates::installer_url(&release.version),
             })
         );
 

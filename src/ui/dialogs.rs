@@ -102,9 +102,10 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                     button,
                 } => interactive_list(app, ui, &chat, &message, button),
                 Dialog::PickLink { links } => pick_link(app, ui, &links),
-                Dialog::UpdateAvailable { version, url } => {
-                    update_available(app, ui, &version, &url)
-                }
+                Dialog::UpdateAvailable {
+                    version,
+                    download_url,
+                } => update_available(app, ui, &version, &download_url),
                 Dialog::Labels => super::labels::manager(app, ui, &palette),
                 Dialog::Shortcuts => shortcuts(app, ui),
                 Dialog::About => about(app, ui),
@@ -301,9 +302,10 @@ fn interactive_list(app: &mut App, ui: &mut egui::Ui, chat: &str, message: &str,
         });
 }
 
-/// A newer release: the reader decides between opening its release page in
-/// the browser and staying on this version; nothing is downloaded here.
-fn update_available(app: &mut App, ui: &mut egui::Ui, version: &str, url: &str) {
+/// A newer release: the reader decides between downloading its installer
+/// directly (the browser saves the MSI) and staying on this version;
+/// nothing is installed by itself.
+fn update_available(app: &mut App, ui: &mut egui::Ui, version: &str, download_url: &str) {
     use super::widgets;
     let palette = app.palette;
     let locale = app.locale;
@@ -318,11 +320,11 @@ fn update_available(app: &mut App, ui: &mut egui::Ui, version: &str, url: &str) 
         .replacen("{}", env!("CARGO_PKG_VERSION"), 1);
     widgets::rich_text(ui, &body, theme::regular(14.0), palette.secondary);
     ui.add_space(8.0);
-    let open = crate::i18n::gettext(locale, "Open release page");
+    let download = crate::i18n::gettext(locale, "Download installer");
     let later = crate::i18n::gettext(locale, "Later");
     ui.horizontal(|ui| {
-        if theme::pill_button(ui, &palette, &open, true).clicked() {
-            app.actions.push(Action::OpenUrl(url.to_owned()));
+        if theme::pill_button(ui, &palette, &download, true).clicked() {
+            app.actions.push(Action::OpenUrl(download_url.to_owned()));
             app.actions.push(Action::CloseDialog);
         }
         if theme::pill_button(ui, &palette, &later, false).clicked() {

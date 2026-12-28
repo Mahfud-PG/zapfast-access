@@ -13,7 +13,7 @@
 > - The message menu (`Shift+F10`) has **Play/Pause** and **Stop** rows, plus the existing playback-speed choices.
 > - Voice-note auto-play continues through the consecutive run of voice notes, including ones already heard and your own; text, images, or audio files in between still stop it.
 > - ZapFast opens at the chat list/home: it no longer reopens the last chat at startup or when a window is reopened from the tray.
-> - When the window opens, ZapFast checks this fork's latest GitHub release once and shows a dialog offering **Open release page** or **Later** if a newer version exists; nothing downloads or installs automatically.
+> - When the window opens, ZapFast checks this fork's latest GitHub release once and shows a dialog offering **Download installer** (downloads the MSI directly) or **Later** if a newer version exists; nothing installs automatically.
 >
 > Download installers from this repository's **Releases** page. Upstream documentation and links below describe ZapFast generally and may mention features this fork changes.
 

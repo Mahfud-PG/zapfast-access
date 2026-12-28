@@ -3691,10 +3691,10 @@ pub enum Dialog {
     PickLink {
         links: Vec<(String, Option<String>)>,
     },
-    /// Tells the reader a newer release exists and offers its release page.
+    /// Tells the reader a newer release exists and offers its installer.
     UpdateAvailable {
         version: String,
-        url: String,
+        download_url: String,
     },
     /// Previews a group invite link before joining.
     JoinGroup,
