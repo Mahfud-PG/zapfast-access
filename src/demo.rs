@@ -12878,6 +12878,145 @@ mod tests {
         assert_eq!(app.page, Page::Settings);
     }
 
+    /// The language picker names itself "Language" to screen readers, with
+    /// its value ("Auto" or the chosen language) beside it, so the setting
+    /// can be found by name.
+    #[test]
+    fn the_language_setting_names_itself_to_screen_readers() {
+        let mut app = app();
+        app.page = Page::Settings;
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        app.attach(&ctx);
+        render(&mut app, &ctx);
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1180.0, 780.0),
+                )),
+                ..Default::default()
+            },
+            |ui| {
+                let ctx = ui.ctx().clone();
+                app.background_frame(&ctx);
+                app.frame_ui(ui);
+            },
+        );
+        output.textures_delta.clear();
+        let tree = output
+            .platform_output
+            .accesskit_update
+            .expect("accessibility tree");
+        let combo = tree
+            .nodes
+            .iter()
+            .filter(|(_, node)| node.role() == egui::accesskit::Role::ComboBox)
+            .find(|(_, node)| node.label() == Some("Language"))
+            .map(|(_, node)| node)
+            .expect("the language picker is labelled Language");
+        assert_eq!(combo.value(), Some("Auto"));
+    }
+
+    /// Opening Settings lands the keyboard in its content, on the settings
+    /// search field, not on the chat list left beside it.
+    #[test]
+    fn opening_settings_focuses_its_search_field() {
+        let mut app = app();
+        let ctx = egui::Context::default();
+        app.attach(&ctx);
+        app.actions.push(crate::model::Action::Open(Page::Settings));
+        frame_with(&mut app, &ctx, Vec::new());
+        frame_with(&mut app, &ctx, Vec::new());
+        assert_eq!(
+            ctx.memory(|memory| memory.focused()),
+            Some(egui::Id::unique(crate::ui::settings::SEARCH_ID)),
+            "focus lands in Settings"
+        );
+    }
+
+    /// Escape closing a settings drop-down puts focus back on the drop-down
+    /// itself, rather than leaving it nowhere.
+    #[test]
+    fn escape_from_a_settings_combo_returns_to_the_combo() {
+        let mut app = app();
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        app.attach(&ctx);
+        app.actions.push(crate::model::Action::Open(Page::Settings));
+        let frame = |app: &mut App, events: Vec<egui::Event>| {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1180.0, 780.0),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    let ctx = ui.ctx().clone();
+                    app.background_frame(&ctx);
+                    app.frame_ui(ui);
+                },
+            );
+            output.textures_delta.clear();
+            output
+                .platform_output
+                .accesskit_update
+                .expect("accessibility tree")
+        };
+        frame(&mut app, Vec::new());
+        frame(&mut app, Vec::new());
+        let (combo_id, centre) = {
+            let tree = frame(&mut app, Vec::new());
+            let node = tree
+                .nodes
+                .iter()
+                .find(|(_, node)| {
+                    node.role() == egui::accesskit::Role::ComboBox
+                        && node.label() == Some("Language")
+                })
+                .expect("the language combo");
+            let bounds = node.1.bounds().expect("the combo's bounds");
+            (
+                node.0,
+                egui::pos2(
+                    ((bounds.x0 + bounds.x1) / 2.0) as f32,
+                    ((bounds.y0 + bounds.y1) / 2.0) as f32,
+                ),
+            )
+        };
+        // A pointer click opens the language list.
+        let press = |pressed| egui::Event::PointerButton {
+            pos: centre,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(
+            &mut app,
+            vec![egui::Event::PointerMoved(centre), press(true)],
+        );
+        frame(&mut app, vec![press(false)]);
+        frame(&mut app, Vec::new());
+        assert!(egui::Popup::is_any_open(&ctx), "the language list opened");
+        // Escape closes it and returns focus to the combo.
+        frame(
+            &mut app,
+            vec![egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+        );
+        let tree = frame(&mut app, Vec::new());
+        assert!(!egui::Popup::is_any_open(&ctx), "Escape closes the list");
+        assert_eq!(tree.focus, combo_id, "focus returns to the language combo");
+    }
+
     /// Where fastframe-titlebar draws the caption buttons for a footprint
     /// in a window `width` wide: GNOME's round ones from 14 to 42 points
     /// down, or Windows' square ones centred in the header's height.
@@ -26455,6 +26594,74 @@ mod tests {
         assert!(!app.conversations[&chat].phone_explicit);
     }
 
+    /// Opening a chat with unread messages starts the list cursor on the first
+    /// new message, so Down reads the new ones in order as the divider shows.
+    #[test]
+    fn opening_an_unread_chat_starts_the_cursor_on_the_first_new_message() {
+        let mut app = app();
+        let ctx = egui::Context::default();
+        app.attach(&ctx);
+        let chat = sample_ids()[0].to_owned();
+        app.open_chat = None;
+        for row in &mut app.chats {
+            row.unread = if row.id == chat { 2 } else { 0 };
+        }
+        let conversation = app.conversations.get_mut(&chat).unwrap();
+        conversation.messages.clear();
+        lengthen_chat(&mut app, &chat, 10, "cursor");
+        let conversation = app.conversations.get_mut(&chat).unwrap();
+        conversation.complete = true;
+        conversation.phone_exhausted = true;
+        render(&mut app, &ctx);
+        app.actions
+            .push(crate::model::Action::OpenChat(chat.clone()));
+        for _ in 0..6 {
+            frame_with(&mut app, &ctx, Vec::new());
+        }
+        assert!(
+            app.unread_divider
+                .as_ref()
+                .is_some_and(|divider| divider.chat == chat && divider.placed),
+            "the divider placed the view"
+        );
+        let (first_unread, next) = {
+            let messages = &app.conversations[&chat].messages;
+            let first_unread = messages
+                .iter()
+                .rev()
+                .filter(|message| !message.from_me && !crate::model::local_message_id(&message.id))
+                .nth(1)
+                .expect("two incoming messages")
+                .id
+                .clone();
+            let at = messages
+                .iter()
+                .position(|message| message.id == first_unread)
+                .unwrap();
+            let next = messages[at + 1..]
+                .first()
+                .expect("a message after the first unread one")
+                .id
+                .clone();
+            (first_unread, next)
+        };
+        assert_eq!(
+            app.message_cursor.get(&chat),
+            Some(&first_unread),
+            "the cursor starts on the first unread message"
+        );
+        app.actions.push(crate::model::Action::MessageCursor(
+            crate::ui::list_nav::Step::Next,
+        ));
+        frame_with(&mut app, &ctx, Vec::new());
+        frame_with(&mut app, &ctx, Vec::new());
+        assert_eq!(
+            app.message_cursor.get(&chat),
+            Some(&next),
+            "Down moves on to the next new message"
+        );
+    }
+
     /// The reader going to the top of a chat the archive holds whole asks
     /// the phone for older messages as theirs, so a silent phone is reported.
     #[test]
@@ -28604,6 +28811,89 @@ mod tests {
         assert!(copied.starts_with('['), "{copied:?}");
         assert!(copied.matches("] ").count() >= 2, "{copied:?}");
         assert!(copied.lines().count() >= 2, "{copied:?}");
+    }
+
+    /// The message field names the chat it writes to, so a reader who lands
+    /// in it hears which conversation the text will go to.
+    #[test]
+    fn the_message_field_names_its_chat_for_screen_readers() {
+        let mut app = app();
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        app.attach(&ctx);
+        render(&mut app, &ctx);
+        let chat = app.open_chat.clone().expect("a chat is open");
+        let row = app.chat(&chat).expect("the open chat").clone();
+        let expected =
+            crate::a11y::composer_label(app.locale, &app.chat_title(&row), row.is_group());
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1180.0, 780.0),
+                )),
+                ..Default::default()
+            },
+            |ui| {
+                let ctx = ui.ctx().clone();
+                app.background_frame(&ctx);
+                app.frame_ui(ui);
+            },
+        );
+        output.textures_delta.clear();
+        let tree = output
+            .platform_output
+            .accesskit_update
+            .expect("accessibility tree");
+        let labels: Vec<String> = tree
+            .nodes
+            .iter()
+            .filter(|(_, node)| node.role() == egui::accesskit::Role::MultilineTextInput)
+            .filter_map(|(_, node)| node.label())
+            .map(str::to_owned)
+            .collect();
+        assert!(
+            labels.contains(&expected),
+            "{labels:?} does not name the chat as {expected:?}"
+        );
+        assert_ne!(expected, "Message", "the chat name is part of the label");
+    }
+
+    /// A chat row's name in the accessibility tree carries its last message,
+    /// even with nothing unread, so the list can be glanced at from outside.
+    #[test]
+    fn chat_rows_read_their_last_message_in_the_accessibility_tree() {
+        let mut app = app();
+        app.open_chat = None;
+        let ctx = egui::Context::default();
+        app.attach(&ctx);
+        let chat = app
+            .chats
+            .iter()
+            .find(|chat| !chat.is_group())
+            .cloned()
+            .expect("a one-to-one chat");
+        let title = app.chat_title(&chat);
+        let row = app.chats.iter_mut().find(|row| row.id == chat.id).unwrap();
+        row.unread = 0;
+        row.marked_unread = false;
+        row.unread_mention = None;
+        row.last = Some(crate::model::LastMessage {
+            from_me: false,
+            sender: chat.id.clone(),
+            sender_name: Some(title.clone()),
+            summary: "Sampai jumpa besok".into(),
+            full: "Sampai jumpa besok".into(),
+            labelled: false,
+            missed_call: false,
+            status: crate::model::Delivery::None,
+        });
+        let expected = format!("{title}, 0 unread messages, Sampai jumpa besok");
+        let labels = accessible_labels(&mut app, &ctx);
+        assert!(
+            labels.iter().any(|label| label == &expected),
+            "{expected:?} not in {labels:?}"
+        );
     }
 
     /// A failed message must say so in words, to screen readers as well as on
@@ -31268,6 +31558,67 @@ mod tests {
             wave.width() > 400.0,
             "the waveform is {} wide",
             wave.width()
+        );
+    }
+
+    /// The recording strip's controls are Tab stops in reading order; starting
+    /// or resuming a recording lands focus on Pause recording, and pausing
+    /// moves it on to Resume recording.
+    #[test]
+    fn the_recording_controls_are_in_the_tab_ring_and_take_focus() {
+        use crate::ui::focus::{Stop, control, stops};
+        let mut app = app();
+        let ctx = egui::Context::default();
+        app.attach(&ctx);
+        app.recording = Some(crate::audio::Recorder::rehearsal());
+        app.focus_recording = true;
+        render(&mut app, &ctx);
+        frame_sized(&mut app, &ctx, 780.0, Vec::new());
+        frame_sized(&mut app, &ctx, 780.0, Vec::new());
+        let ring: Vec<Stop> = stops(&ctx).into_iter().map(|(stop, _)| stop).collect();
+        for stop in [Stop::RecordDiscard, Stop::RecordPause, Stop::RecordSend] {
+            assert!(ring.contains(&stop), "{stop:?} missing from {ring:?}");
+        }
+        assert!(!ring.contains(&Stop::RecordPlay));
+        let pause = control(&ctx, Stop::RecordPause).expect("Pause recording is a tab stop");
+        assert_eq!(
+            ctx.memory(|memory| memory.focused()),
+            Some(pause),
+            "focus lands on Pause recording"
+        );
+        // Enter on the focused control pauses the take; focus moves to Resume
+        // recording, and Tab from there reaches Send.
+        press_key(&mut app, &ctx, egui::Key::Enter, egui::Modifiers::NONE);
+        assert!(
+            app.recording
+                .as_ref()
+                .is_some_and(|recorder| recorder.is_paused()),
+            "Enter pauses the recording"
+        );
+        let resume = control(&ctx, Stop::RecordResume).expect("Resume recording is a tab stop");
+        assert_eq!(
+            ctx.memory(|memory| memory.focused()),
+            Some(resume),
+            "focus moves to Resume recording"
+        );
+        for stop in [
+            Stop::RecordDiscard,
+            Stop::RecordPlay,
+            Stop::RecordResume,
+            Stop::RecordSend,
+        ] {
+            assert!(
+                stops(&ctx).iter().any(|(known, _)| *known == stop),
+                "{stop:?} missing while paused"
+            );
+        }
+        frame_sized(&mut app, &ctx, 780.0, tab());
+        frame_sized(&mut app, &ctx, 780.0, Vec::new());
+        let send = control(&ctx, Stop::RecordSend).expect("Send is a tab stop");
+        assert_eq!(
+            ctx.memory(|memory| memory.focused()),
+            Some(send),
+            "Tab moves from Resume recording to Send"
         );
     }
 

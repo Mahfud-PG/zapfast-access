@@ -1933,6 +1933,83 @@ mod idle_tests {
         assert!((run(&mut app, Vec::new()) - scrolled).abs() < 1.0);
     }
 
+    /// Closing a chat returns the reader to its row in the list, scrolled
+    /// into view, instead of to the top of the list.
+    #[test]
+    fn closing_a_chat_puts_the_reader_back_on_its_row() {
+        let root = tempfile::tempdir().unwrap();
+        let mut app = App::headless(
+            crate::paths::AppDirs::under(root.path()),
+            crate::settings::Settings::default(),
+        )
+        .0;
+        app.link = LinkStatus::Connected;
+        for i in 0..40 {
+            app.chats.push(crate::model::Chat {
+                last_activity: 1,
+                ..crate::model::Chat::new(format!("{i}@s.whatsapp.net"), format!("Chat {i}"))
+            });
+        }
+        let ctx = egui::Context::default();
+        theme::install(&ctx);
+        let time = std::cell::Cell::new(0.0);
+        let run = |app: &mut App, events: Vec<egui::Event>| {
+            time.set(time.get() + 1.0 / 60.0);
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    time: Some(time.get()),
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(480.0, 780.0),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    let ctx = ui.ctx().clone();
+                    app.background_frame(&ctx);
+                    app.frame_ui(ui);
+                },
+            );
+            output.textures_delta.clear();
+        };
+        run(&mut app, Vec::new());
+        let chat = "20@s.whatsapp.net".to_owned();
+        app.actions.push(Action::OpenChat(chat.clone()));
+        for _ in 0..40 {
+            run(&mut app, Vec::new());
+        }
+        assert_eq!(app.open_chat.as_deref(), Some(chat.as_str()));
+        app.actions.push(Action::CloseChat);
+        let mut landed = false;
+        for _ in 0..90 {
+            run(&mut app, Vec::new());
+            let row = ctx
+                .data(|data| data.get_temp::<egui::Id>(chats::chat_row_id(&chat).with("widget")));
+            if row.is_some_and(|row| ctx.memory(|memory| memory.focused()) == Some(row)) {
+                landed = true;
+                break;
+            }
+        }
+        assert!(landed, "focus returns to the chat just closed");
+        // It stays there, and the list has scrolled to show it.
+        for _ in 0..3 {
+            run(&mut app, Vec::new());
+        }
+        let row = ctx
+            .data(|data| data.get_temp::<egui::Id>(chats::chat_row_id(&chat).with("widget")))
+            .expect("the chat's row is drawn");
+        assert_eq!(
+            ctx.memory(|memory| memory.focused()),
+            Some(row),
+            "focus stays on the row"
+        );
+        let offset = ctx
+            .data(|data| data.get_temp::<f32>(chats::list_offset_id()))
+            .unwrap_or_default();
+        assert!(offset > 100.0, "the list scrolled to its row: {offset}");
+    }
+
     #[test]
     fn a_chat_opened_for_the_first_time_shows_its_end_in_the_first_frame() {
         let root = tempfile::tempdir().unwrap();

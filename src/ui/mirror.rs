@@ -271,7 +271,21 @@ pub fn combo<R>(
     combo: egui::ComboBox,
     list: impl FnOnce(&mut egui::Ui) -> R,
 ) -> egui::Response {
-    in_place(ui, |ui| combo.show_ui(ui, list).response)
+    let response = in_place(ui, |ui| combo.show_ui(ui, list).response);
+    // The list closes on Escape (or on Enter over an option) while focus sits
+    // on the list row that is about to vanish. Give focus back to the combo,
+    // where the reader opened it, instead of leaving it nowhere.
+    let state = response.id.with("list-was-open");
+    let open = egui::ComboBox::is_open(ui.ctx(), response.id);
+    let was_open = ui
+        .ctx()
+        .data(|data| data.get_temp::<bool>(state))
+        .unwrap_or(false);
+    ui.ctx().data_mut(|data| data.insert_temp(state, open));
+    if was_open && !open && !ui.ctx().input(|input| input.pointer.any_click()) {
+        response.request_focus();
+    }
+    response
 }
 
 /// Paints `paint` as one unit: inside [`mirrored`], what it paints moves as a

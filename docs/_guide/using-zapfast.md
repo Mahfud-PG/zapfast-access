@@ -730,7 +730,9 @@ microphone delivers sound: one the system had put to sleep can take a moment to
 wake, and anything said before then is not recorded. The pause button stops
 recording without ending the take: the time stops, the play button plays back
 what you have so far, clicking the waveform jumps to a point in it, and the red
-microphone records again. Press Enter or the send
+microphone records again. The discard, pause or resume, playback and send
+controls are Tab stops in the recording strip, and starting or resuming a
+recording puts focus on the pause or resume control. Press Enter or the send
 button to send the recording, paused or not, as one voice message, or Escape or
 the delete button to discard it. Opening another chat pauses the recording, which
 waits in its own chat until you come back. ZapFast raises the volume of quiet recordings.
@@ -1451,8 +1453,15 @@ In the list, Up and Down move one item, Home and End go to the oldest loaded
 and the newest message, and PgUp and PgDn move about a screen; Home on the
 oldest loaded message loads older history. The current message stays put when
 new messages arrive, and follows when ZapFast itself takes you to a message:
-the next voice message playing on, a quoted message, or a search result. After
-keyboard navigation it is outlined like any other focused control.
+the next voice message playing on, a quoted message, or a search result. Opening
+a chat with unread messages starts it on the first new message, so Down reads
+them in order; a mention the chat opens at still goes to that message instead.
+After keyboard navigation it is outlined like any other focused control.
+
+Each chat row in the chat list reads its title, its unread count (or marked
+unread state) and the last message shown on the row, or the draft waiting in
+that chat, even when nothing is unread, so the list can be read without opening
+a chat. In a group the sender's short name comes before an incoming message.
 
 Shift+F10 opens the current message's menu with focus on its first item; Tab,
 Shift+Tab, Up and Down move through the menu, and Escape closes it and returns
@@ -1474,7 +1483,14 @@ menu to call back, which Space and Enter open too.
 In the chat view, Tab moves through the message input and its buttons, phone
 numbers in messages, chat search, the chat info panel, the message list, the
 rail, the chat list's header, search and the chat filters, then returns to the
-input. Shift+Tab goes back; hidden controls are skipped. Single messages,
+input. The message input is named for its chat, such as "Message to Ada" or
+"Message in Rust Berlin", so a screen reader says where typing will go.
+Closing a chat with Back or Escape returns focus to that chat's row in the chat
+list and scrolls it into view, so the list does not start over at the top.
+Opening Settings puts focus in its Search settings field. The Language choice
+reads as Language with its value (Auto, Bahasa Indonesia, and so on); Escape
+closing a drop-down list returns focus to that drop-down.
+Shift+Tab goes back; hidden controls are skipped. Single messages,
 reactions and chat rows are not stops. The React, Reply and Forward buttons
 that appear beside a hovered message are for the pointer only; keyboard and
 screen-reader users reach them from the message menu. Alt+Up/Down switches

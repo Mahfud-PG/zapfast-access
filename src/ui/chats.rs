@@ -1391,6 +1391,14 @@ fn list(app: &mut App, ui: &mut egui::Ui) {
     {
         scroll_area = scroll_area.vertical_scroll_offset(offset);
     }
+    // A closed chat filtered out of the list has no row to land on.
+    if !copy
+        && ui.is_enabled()
+        && let Some(target) = app.chat_row_focus.clone()
+        && !order.iter().any(|&index| app.chats[index].id == target)
+    {
+        app.chat_row_focus = None;
+    }
     // A disabled list leaves the request and any carried scroll to the list
     // drawn for real.
     if let Some(target_row) = target_row.filter(|_| ui.is_enabled()) {
@@ -1406,7 +1414,11 @@ fn list(app: &mut App, ui: &mut egui::Ui) {
             ui.spacing().item_spacing.y,
         );
         scroll_area = scroll_area.vertical_scroll_offset(offset);
-        app.scroll_chat_into_view = None;
+        // A slide's copy shows the real list where it is going; the request
+        // stays for the real list, which also takes the focus.
+        if !copy {
+            app.scroll_chat_into_view = None;
+        }
     }
     // A scroll gesture that began over the list stays with it (#274).
     let carried = if ui.is_enabled() {
@@ -1649,7 +1661,7 @@ fn results(app: &mut App, ui: &mut egui::Ui) {
                             .unwrap_or_else(|| {
                                 format!("+{}", app.chats[index].phone().unwrap_or_default())
                             });
-                        let announcement = unread_announcement(locale, &title, &app.chats[index]);
+                        let announcement = row_announcement(app, &title, &app.chats[index]);
                         ui.push_id(("chat", &id), |ui| {
                             let (_, placed) = ui.allocate_exact_size(
                                 vec2(ui.available_width(), theme::ROW_HEIGHT),
@@ -2079,14 +2091,26 @@ fn row_ltr(app: &mut App, ui: &mut egui::Ui, chat: &Chat) -> egui::Response {
     theme::reveal_focus(&response);
     // The preview area and the whole last message, when the row cuts it short.
     let mut full_preview: Option<(Rect, String, String)> = None;
+    let announcement = row_announcement(app, &title, chat);
     response.widget_info(|| {
         egui::WidgetInfo::selected(
             egui::Role::Button,
             ui.is_enabled(),
             selected,
-            unread_announcement(locale, &title, chat),
+            announcement.as_str(),
         )
     });
+    // The row of the chat just closed takes focus when the list is next drawn
+    // for real, so Back or Escape returns the reader where they left.
+    if app.chat_row_focus.as_deref() == Some(chat.id.as_str())
+        && ui.is_enabled()
+        && ui
+            .ctx()
+            .data(|data| data.get_temp::<bool>(slide_copy_id()).is_none())
+    {
+        app.chat_row_focus = None;
+        response.request_focus();
+    }
     if ui.is_rect_visible(rect) {
         let picture = app.avatar(&chat.id);
         let community = super::communities::chat_badge(app, chat);
@@ -2800,7 +2824,6 @@ fn compact_row(app: &mut App, ui: &mut egui::Ui, chat: &Chat, reveal: bool) -> e
 
 fn compact_row_ltr(app: &mut App, ui: &mut egui::Ui, chat: &Chat, reveal: bool) -> egui::Response {
     let palette = app.palette;
-    let locale = app.locale;
     let title = app.chat_title(chat);
     let selected = app.open_chat.as_deref() == Some(chat.id.as_str());
     let (rect, response) =
@@ -2809,14 +2832,26 @@ fn compact_row_ltr(app: &mut App, ui: &mut egui::Ui, chat: &Chat, reveal: bool) 
     if reveal {
         theme::reveal_focus_in(ui, &response);
     }
+    let announcement = row_announcement(app, &title, chat);
     response.widget_info(|| {
         egui::WidgetInfo::selected(
             egui::Role::Button,
             ui.is_enabled(),
             selected,
-            unread_announcement(locale, &title, chat),
+            announcement.as_str(),
         )
     });
+    // As in the full row: the chat just closed regains focus in the compact
+    // rail too.
+    if app.chat_row_focus.as_deref() == Some(chat.id.as_str())
+        && ui.is_enabled()
+        && ui
+            .ctx()
+            .data(|data| data.get_temp::<bool>(slide_copy_id()).is_none())
+    {
+        app.chat_row_focus = None;
+        response.request_focus();
+    }
     if ui.is_rect_visible(rect) {
         if response.hovered() {
             ui.painter().rect_filled(
@@ -3053,6 +3088,52 @@ fn unread_announcement(locale: crate::i18n::Locale, title: &str, chat: &Chat) ->
     format!("{title}, {state}")
 }
 
+/// What a screen reader hears for a chat's row: its title, unread state and
+/// the message preview drawn on the row (or the draft waiting there), so the
+/// list can be read without opening a chat.
+fn row_announcement(app: &App, title: &str, chat: &Chat) -> String {
+    let mut text = unread_announcement(app.locale, title, chat);
+    if let Some(preview) = row_preview(app, chat) {
+        text.push_str(", ");
+        text.push_str(&preview);
+    }
+    text
+}
+
+/// The line a chat's row shows under its title: a draft waiting for the chat,
+/// or its last message, one line, mentions resolved and a group sender named.
+fn row_preview(app: &App, chat: &Chat) -> Option<String> {
+    let locale = app.locale;
+    if let Some(draft) = app.draft_preview(&chat.id) {
+        let text = one_line(&app.resolve_mention_tokens(&draft));
+        if !text.is_empty() {
+            let prefix = crate::i18n::gettext(locale, "Draft:");
+            return Some(format!("{prefix} {text}"));
+        }
+    }
+    let last = chat.last.as_ref()?;
+    let text = one_line(&crate::markup::plain(
+        &app.resolve_mention_tokens(&last.full_in(locale)),
+        &[],
+    ));
+    if text.is_empty() {
+        return None;
+    }
+    if !last.from_me && chat.is_group() {
+        let name = app.display_name_or(&last.sender, last.sender_name.as_deref());
+        let first = app.short_name(&last.sender, &name);
+        let first = crate::a11y::without_push_marker(first);
+        return Some(format!("{first}: {text}"));
+    }
+    Some(text)
+}
+
+/// Text on one line, as a chat row draws it: whitespace runs, newlines
+/// included, become single spaces.
+fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
 /// A chat's own notification sound, overriding Settings for this chat.
 fn sound_menu(app: &mut App, ui: &mut fastframe_ui::MenuUi<'_>, chat: &Chat) {
     use crate::settings::NotificationSound;
@@ -3268,6 +3349,52 @@ mod tests {
         assert!(
             !announced.contains(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']),
             "no count is read for it: {announced}"
+        );
+    }
+
+    /// A chat row reads the preview drawn under its title too: the last
+    /// message, even with nothing unread, or a waiting draft, with a group
+    /// sender's short name before an incoming message.
+    #[test]
+    fn a_chat_row_reads_its_last_message() {
+        let directory = tempfile::tempdir().unwrap();
+        let (mut app, _) = App::headless(
+            crate::paths::AppDirs::under(directory.path()),
+            crate::settings::Settings::default(),
+        );
+        let mut chat = Chat::new("4917000000001@s.whatsapp.net".into(), "Ada".into());
+        chat.last = Some(crate::model::LastMessage {
+            from_me: false,
+            sender: "4917000000002@s.whatsapp.net".into(),
+            sender_name: Some("Budi".into()),
+            summary: "Halo\nsemua".into(),
+            full: "Halo\nsemua".into(),
+            labelled: false,
+            missed_call: false,
+            status: crate::model::Delivery::None,
+        });
+        assert_eq!(
+            row_announcement(&app, "Ada", &chat),
+            "Ada, 0 unread messages, Halo semua"
+        );
+        // In a group the sender comes before the message, as on the row.
+        let mut group = Chat::new("123@g.us".into(), "Grup".into());
+        group.last = chat.last.clone();
+        assert_eq!(
+            row_announcement(&app, "Grup", &group),
+            "Grup, 0 unread messages, Budi: Halo semua"
+        );
+        // Our own message carries no sender.
+        chat.last.as_mut().unwrap().from_me = true;
+        assert_eq!(
+            row_announcement(&app, "Ada", &chat),
+            "Ada, 0 unread messages, Halo semua"
+        );
+        // A waiting draft takes the place of the last message, as on the row.
+        app.drafts.insert(chat.id.clone(), "Sampai nanti".into());
+        assert_eq!(
+            row_announcement(&app, "Ada", &chat),
+            "Ada, 0 unread messages, Draft: Sampai nanti"
         );
     }
 

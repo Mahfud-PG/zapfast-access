@@ -900,6 +900,9 @@ pub struct App {
     voice_wanted: Option<(ChatId, String, Instant)>,
     /// Active voice recorder.
     pub recording: Option<Recorder>,
+    /// One-shot: put keyboard focus on the recording strip's control when the
+    /// strip is drawn next, after recording starts, pauses or resumes.
+    pub focus_recording: bool,
     /// Keeps other apps' music paused while recording or playing audio.
     media_hold: Option<crate::media_pause::Hold>,
     /// Only the real app pauses other apps' media, never tests or demos.
@@ -2116,6 +2119,7 @@ impl App {
             voice_clip_chat: None,
             voice_wanted: None,
             recording: None,
+            focus_recording: false,
             media_hold: None,
             pauses_media: false,
             image_preview: None,
@@ -8425,6 +8429,7 @@ impl App {
         }
         self.scroll_to_bottom = true;
         self.at_bottom = true;
+        self.chat_row_focus = None;
         self.focus_composer = true;
         self.ensure_loaded(&id);
         // Read again on every open: a pin that expired while the chat was
@@ -9645,6 +9650,7 @@ impl App {
             }
             Action::Open(page) => {
                 let opens_chats = page == Page::Chats;
+                let enters_settings = page == Page::Settings && self.page != Page::Settings;
                 // Privacy can change on the phone at any time, and nothing
                 // announces it: read it again whenever Settings opens.
                 if page == Page::Settings && self.page != Page::Settings && self.is_connected() {
@@ -9705,10 +9711,19 @@ impl App {
                 self.dialog = None;
                 self.emoji_start = None;
                 self.mention_start = None;
+                if !opens_chats {
+                    // A closed chat's row focus belongs to the chat list.
+                    self.chat_row_focus = None;
+                }
                 if opens_chats {
                     // Settings open unfiltered next time.
                     self.settings_search.clear();
                     self.refocus_composer(ctx);
+                }
+                if enters_settings {
+                    // Opening Settings puts the reader in its content (the
+                    // settings search field), not on the chat list beside it.
+                    self.focus_settings_search = true;
                 }
             }
             Action::ToggleSettings => {
@@ -9965,7 +9980,14 @@ impl App {
                 // A narrow window's Back from a picked call returns to the
                 // call history.
                 self.picked_call = None;
+                let closed = self.open_chat.clone();
                 self.close_open_chat();
+                // Returning to the chat list lands on the chat just left,
+                // not at the top of the list.
+                if let Some(chat) = closed {
+                    self.scroll_chat_into_view = Some(chat.clone());
+                    self.chat_row_focus = Some(chat);
+                }
             }
             Action::SendText {
                 chat,
@@ -11085,19 +11107,27 @@ impl App {
                     #[cfg(not(any(test, feature = "demo")))]
                     let recorder = Recorder::start(self.waker.clone());
                     self.recording = Some(recorder);
+                    // The reader lands on Pause recording in the strip that
+                    // takes the field's place.
+                    self.focus_recording = true;
                 }
             }
             Action::CancelRecording => {
                 self.recording = None;
+                self.focus_recording = false;
                 self.refocus_composer(ctx);
             }
             Action::SendRecording => {
                 self.send_recording();
+                self.focus_recording = false;
                 self.refocus_composer(ctx);
             }
             Action::PauseRecording => {
                 if let Some(recorder) = self.recording.as_mut() {
                     recorder.pause();
+                    // The Pause button gives way to Resume recording; keep
+                    // focus on it.
+                    self.focus_recording = true;
                 }
             }
             Action::ResumeRecording => {
@@ -11108,6 +11138,7 @@ impl App {
                         self.recording_failed("The microphone stopped delivering audio");
                     } else {
                         recorder.resume();
+                        self.focus_recording = true;
                     }
                 }
             }

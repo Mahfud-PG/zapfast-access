@@ -1355,6 +1355,13 @@ fn language_picker(ui: &mut egui::Ui, app: &mut App) {
         },
     );
     let response = response.bidi_selected(&label);
+    let name = crate::i18n::gettext(app.locale, "Language");
+    response.widget_info(|| {
+        let mut info =
+            egui::WidgetInfo::labeled(egui::Role::ComboBox, ui.is_enabled(), name.as_ref());
+        info.current_text_value = Some(label.clone());
+        info
+    });
     theme::reveal_focus(&response);
 }
 

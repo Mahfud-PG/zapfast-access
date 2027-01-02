@@ -2075,9 +2075,13 @@ fn composer(app: &mut App, ui: &mut egui::Ui, chat: &Chat, review_send: Option<b
                                     ui.ctx().request_discard("composer height changed");
                                 }
                                 let response = output.response.response.clone().tab_stop(Stop::Composer).bidi_hint(&hint);
-                                let label = crate::i18n::pgettext_with_fallback(app.locale, "composer field", "Message");
+                                let label = crate::a11y::composer_label(
+                                    app.locale,
+                                    &app.chat_title(chat),
+                                    chat.is_group(),
+                                );
                 ui.ctx()
-                    .accesskit_node_builder(response.id, |node| node.set_label(label.as_ref()));
+                    .accesskit_node_builder(response.id, |node| node.set_label(label.as_str()));
                                 let keyboard_menu = response.has_focus()
                                     && ui.input_mut(|input| super::keys::take_exact(input, Modifiers::SHIFT, Key::F10));
                                 let menu_id = egui::Popup::default_response_id(&response);
@@ -4960,6 +4964,11 @@ fn messages(app: &mut App, ui: &mut egui::Ui, chat: &Chat, under: f32) {
             .filter(|divider| divider.chat == chat.id)
         {
             divider.placed = true;
+        }
+        // The cursor starts on the first new message, so Down reads the
+        // unread ones in order instead of Up having to climb over them.
+        if let Some((first, ..)) = &divider {
+            app.message_cursor.insert(chat.id.clone(), first.clone());
         }
         app.scroll_to_bottom = false;
     }
@@ -14156,7 +14165,7 @@ fn recording_strip(app: &mut App, ui: &mut egui::Ui) {
         super::mirror::start_to_end(locale.rtl(), Align::Center),
         |ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
-            if theme::circle_button(
+            let discard = theme::circle_button(
                 ui,
                 Icon::Trash,
                 button,
@@ -14165,8 +14174,8 @@ fn recording_strip(app: &mut App, ui: &mut egui::Ui) {
                 palette.secondary,
                 crate::i18n::gettext(app.locale, "Discard").as_ref(),
             )
-            .clicked()
-            {
+            .tab_stop(Stop::RecordDiscard);
+            if discard.clicked() {
                 app.actions.push(Action::CancelRecording);
             }
             let time = theme::tabular(fastframe_fonts::Weight::Medium, 14.0);
@@ -14185,6 +14194,7 @@ fn recording_strip(app: &mut App, ui: &mut egui::Ui) {
                     palette.text,
                     &label,
                 )
+                .tab_stop(Stop::RecordPlay)
                 .clicked()
                 {
                     app.actions.push(Action::PlayRecording);
@@ -14287,7 +14297,7 @@ fn recording_strip(app: &mut App, ui: &mut egui::Ui) {
                     app.actions.push(Action::SeekRecording(fraction));
                 }
                 theme::text(ui, time_text, time, palette.text);
-                if theme::circle_button(
+                let resume = theme::circle_button(
                     ui,
                     Icon::Mic,
                     button,
@@ -14296,9 +14306,12 @@ fn recording_strip(app: &mut App, ui: &mut egui::Ui) {
                     palette.danger,
                     &crate::i18n::gettext(locale, "Resume recording"),
                 )
-                .clicked()
-                {
+                .tab_stop(Stop::RecordResume);
+                if resume.clicked() {
                     app.actions.push(Action::ResumeRecording);
+                }
+                if std::mem::take(&mut app.focus_recording) {
+                    resume.request_focus();
                 }
             } else {
                 // Recent audio levels, newest at the end against pause.
@@ -14332,7 +14345,13 @@ fn recording_strip(app: &mut App, ui: &mut egui::Ui) {
                             &crate::i18n::gettext(locale, "Pause recording"),
                         )
                     })
-                    .inner;
+                    .inner
+                    .tab_stop(Stop::RecordPause);
+                // Starting a recording, or resuming one, puts the reader on
+                // Pause recording, once the microphone is delivering sound.
+                if pause.enabled() && std::mem::take(&mut app.focus_recording) {
+                    pause.request_focus();
+                }
                 if pause.clicked() {
                     app.actions.push(Action::PauseRecording);
                 }
@@ -14346,6 +14365,7 @@ fn recording_strip(app: &mut App, ui: &mut egui::Ui) {
                 palette.on_accent,
                 crate::i18n::gettext(app.locale, "Send").as_ref(),
             )
+            .tab_stop(Stop::RecordSend)
             .clicked()
             {
                 app.actions.push(Action::SendRecording);

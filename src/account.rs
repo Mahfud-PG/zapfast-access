@@ -55,6 +55,9 @@ pub struct Account {
     /// switch and the chat on screen.
     pub(crate) prefetch_sent: Option<(bool, Option<ChatId>)>,
     pub scroll_chat_into_view: Option<ChatId>,
+    /// The chat just closed with Back or Escape: its row in the chat list
+    /// takes keyboard focus when the list is next drawn for real.
+    pub chat_row_focus: Option<ChatId>,
     pub drafts: HashMap<ChatId, String>,
     /// Chats whose stored draft this session has taken over or replaced. The
     /// worker sends the stored drafts with every chat list, and from then on
@@ -285,6 +288,7 @@ impl Account {
             open_chat: None,
             prefetch_sent: None,
             scroll_chat_into_view: None,
+            chat_row_focus: None,
             drafts: HashMap::new(),
             settled_drafts: RefCell::default(),
             open_draft_priority: false,

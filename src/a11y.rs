@@ -101,6 +101,23 @@ pub fn messages_list_label(locale: Locale, title: &str, group: bool) -> String {
     fill(&template, &[("name", &spoken(without_push_marker(title)))])
 }
 
+/// The name of the message field: "Message to Ahmed" in a one-to-one chat and
+/// "Message in Family" in a group, so a reader who lands there knows which
+/// conversation they are writing to. Falls back to the bare field name when
+/// the chat has no title.
+pub fn composer_label(locale: Locale, title: &str, group: bool) -> String {
+    let name = spoken(without_push_marker(title));
+    if name.is_empty() {
+        return pgettext_with_fallback(locale, "composer field", "Message").into_owned();
+    }
+    let template = if group {
+        gettext(locale, "Message in {name}")
+    } else {
+        gettext(locale, "Message to {name}")
+    };
+    fill(&template, &[("name", &name)])
+}
+
 /// Joins the parts a screen reader announces for a message with ", ".
 pub fn message_label(locale: Locale, label: &MessageLabel<'_>) -> String {
     let mut parts: Vec<String> = Vec::new();
@@ -821,6 +838,25 @@ mod tests {
             messages_list_label(en, "A{name}B", false),
             "Messages with A{name}B"
         );
+    }
+
+    #[test]
+    fn the_message_field_is_named_after_its_chat() {
+        let en = Locale::default();
+        assert_eq!(composer_label(en, "Mas Said", false), "Message to Mas Said");
+        assert_eq!(composer_label(en, "Koste", true), "Message in Koste");
+        assert_eq!(
+            composer_label(Locale::Indonesian, "Mas Said", false),
+            "Pesan ke Mas Said"
+        );
+        assert_eq!(
+            composer_label(Locale::Indonesian, "Koste", true),
+            "Pesan di Koste"
+        );
+        // The push marker is drawn, not spoken; braces in a name never refill.
+        assert_eq!(composer_label(en, "~Ana", false), "Message to Ana");
+        assert_eq!(composer_label(en, "A{name}B", true), "Message in A{name}B");
+        assert_eq!(composer_label(en, "  ", true), "Message");
     }
 
     #[test]

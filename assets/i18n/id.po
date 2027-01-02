@@ -1812,33 +1812,31 @@ msgstr "Diputar"
 
 #: src/ui/conversation.rs:14037
 msgid "Preparing playback speed"
-msgstr ""
+msgstr "Menyiapkan kecepatan pemutaran"
 
 #: src/ui/conversation.rs:14041
 msgid "Playback speed. Right-click for every speed."
-msgstr ""
+msgstr "Kecepatan pemutaran. Klik kanan untuk semua kecepatan."
 
-#: src/ui/conversation.rs:14125
+#: src/ui/conversation.rs:14175
 msgid "Discard"
-msgstr ""
+msgstr "Buang"
 
-#: src/ui/conversation.rs:14134
+#: src/ui/conversation.rs:14185
 msgid "Pause playback"
-msgstr ""
+msgstr "Jeda pemutaran"
 
-#: src/ui/conversation.rs:14136
-#, fuzzy
+#: src/ui/conversation.rs:14186
 msgid "Play recording"
-msgstr "Diputar"
+msgstr "Putar rekaman"
 
-#: src/ui/conversation.rs:14256
-#, fuzzy
+#: src/ui/conversation.rs:14307
 msgid "Resume recording"
-msgstr "Hapus reaksi"
+msgstr "Lanjutkan rekaman"
 
-#: src/ui/conversation.rs:14291
+#: src/ui/conversation.rs:14345
 msgid "Pause recording"
-msgstr ""
+msgstr "Jeda rekaman"
 
 #: src/ui/conversation.rs:14347
 msgid "Cancel selection"
@@ -6767,6 +6765,16 @@ msgstr "Pesan di {name}"
 #, rust-format
 msgid "Messages with {name}"
 msgstr "Pesan dengan {name}"
+
+#: src/a11y.rs:114
+#, rust-format
+msgid "Message in {name}"
+msgstr "Pesan di {name}"
+
+#: src/a11y.rs:116
+#, rust-format
+msgid "Message to {name}"
+msgstr "Pesan ke {name}"
 
 #: src/a11y.rs:112
 #, fuzzy

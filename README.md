@@ -14,6 +14,9 @@
 > - Voice-note auto-play continues through the consecutive run of voice notes, including ones already heard and your own; text, images, or audio files in between still stop it.
 > - ZapFast opens at the chat list/home: it no longer reopens the last chat at startup or when a window is reopened from the tray.
 > - When the window opens, ZapFast checks this fork's latest GitHub release once and shows a dialog offering **Download installer** (downloads the MSI directly) or **Later** if a newer version exists; nothing installs automatically.
+> - Screen readers: the message field is named for its chat ("Message to Ada", "Message in Family"); opening a chat with unread messages starts the list cursor on the first new one; closing a chat returns focus to its row; chat rows read the last message or draft as well as the unread count.
+> - Voice recording: Discard, Pause/Resume, Play and Send are Tab stops in the recording strip, and recording starts with focus on the pause control.
+> - Settings: the Language choice is named, Escape from a drop-down returns focus to it, and opening Settings puts focus in Search settings.
 >
 > Download installers from this repository's **Releases** page. Upstream documentation and links below describe ZapFast generally and may mention features this fork changes.
 

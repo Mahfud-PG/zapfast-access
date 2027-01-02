@@ -9,6 +9,13 @@ pub enum Stop {
     Composer,
     ViewOnce,
     Send,
+    /// The voice recording strip that stands in the composer's place: discard,
+    /// playback of a paused take, pause or resume, and send.
+    RecordDiscard,
+    RecordPlay,
+    RecordPause,
+    RecordResume,
+    RecordSend,
     Attach,
     Emoji,
     /// Staged-file review: the file strip and its controls.
